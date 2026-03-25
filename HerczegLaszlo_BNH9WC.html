@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="hu">
+
+<head>
+    <meta charset=utf-8>
+    <title>Three.js Object Tester Skeleton</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        canvas { width: 100%; height: 100% }
+
+        #caption {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: yellow;
+            font-family: Arial, sans-serif;
+            z-index: 100;
+        }
+
+        #controls {
+            position: absolute;
+            top: 150px;
+            right: 10px;
+            color: cyan;
+            font-family: Arial, sans-serif;
+            text-align: right;
+            z-index: 100;
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="caption">
+    Név: Herczeg László<br>
+    Neptun: BNH9WC<br>
+    Szak: Programtervező informatikus<br>(Békéscsaba, levelező)<br>
+    Tanév: 2025/2026. őszi félév
+</div>
+
+<div id="controls">
+    <b>Vezérlés:</b><br>
+    W - Előre<br>
+    S - Megállás<br>
+    A - Balra fordulás<br>
+    D - Jobbra fordulás<br>
+    L - Lámpák ki/be<br>
+    N - Nappal/Éjszaka<br>
+    I - Információ ki/be<br>
+    Egér - Kamera forgatás
+</div>
+
+<script async src="./dist/es-module-shims.js"></script>
+
+<script async src="./dist/es-module-shims.js"></script>
+<script type="importmap">
+    {
+        "imports": {
+            "three": "./js-r178/build/three.module.js",
+            "trackballcontrols": "./js-r178/examples/jsm/controls/TrackballControls.js",
+            "OBJLoader": "./js-r178/examples/jsm/loaders/OBJLoader.js",
+            "MTLLoader": "./js-r178/examples/jsm/loaders/MTLLoader.js",
+            "stats": "./js-r178/examples/jsm/libs/stats.module.js",
+            "lil-gui": "./js-r178/examples/jsm/libs/lil-gui.module.min.js"
+        }
+    }
+</script>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { TrackballControls } from 'trackballcontrols';
+    import { OBJLoader } from 'OBJLoader';
+    import { MTLLoader } from 'MTLLoader';
+    import Stats from 'stats';
+    import { GUI } from 'lil-gui';
+
+    // Globális változók
+    let WIDTH, HEIGHT, aspectRatio;
+    let renderer;
+    let scene, camera;
+    let controls;
+    let ambienLight;
+    let directionalLight;
+    let pointLight;
+    let spotLight;
+    let spotLightHelper;
+    let frontLight1;
+    let frontLight2;
+    let stationLightHelper
+
+    let guiParams = {
+        earthOrbitSpeed: 0.1,
+        saturnOrbitSpeed: 0.15,
+        stationOrbitSpeed: 0.5,
+        lightsOn: true
+    };
+
+    let earthMesh;
+    let saturnMesh;
+
+    let earthOrbitRatio = 0.5;
+    let earthOrbitRadius = 15;
+    let earthOrbitFocalDistance = Math.sqrt(earthOrbitRadius * earthOrbitRadius - earthOrbitRadius * earthOrbitRadius * earthOrbitRatio * earthOrbitRatio) / 2.0;
+    let earthOrbitAngle = 0;
+    //let earthOrbitSpeed = 0.1;
+
+    let saturnOrbitRatio = 0.4;
+    let saturnOrbitRadius = 40;
+    let saturnOrbitFocalDistance = Math.sqrt(saturnOrbitRadius * saturnOrbitRadius - saturnOrbitRadius * saturnOrbitRadius * saturnOrbitRatio * saturnOrbitRatio) / 2.0;
+    let saturnOrbitAngle = 90;
+    //let saturnOrbitSpeed = 0.15;
+
+    let stationOrbitRatio = 0.8;
+    let stationOrbitRadius = 2;
+    let stationOrbitFocalDistance = Math.sqrt(stationOrbitRadius * stationOrbitRadius - stationOrbitRadius * stationOrbitRadius * stationOrbitRatio * stationOrbitRatio) / 2.0;
+    let stationOrbitAngle = 0;
+    //let stationOrbitSpeed = 0.5;
+
+    let spaceshipMesh;
+
+    let spaceshipGroup;
+    //let helperFrontlight1;
+
+    let spaceStationGroup;
+
+    let move = 1;
+
+    // Textures
+    let sunTexture;
+    let earthTexture;
+    let saturnTexture;
+    let ringSaturnTexture;
+    let sunMat;
+    let earthMat;
+
+    loader();
+    // Egy képkocka rajzolása
+    // render();
+    // Animáció indítása
+
+    function addControlGui() {
+        let gui = new GUI();
+        gui.add(guiParams, 'earthOrbitSpeed', 0, 1).name('Earth Speed');
+        gui.add(guiParams, 'saturnOrbitSpeed', 0, 1).name('Saturn Speed');
+        gui.add(guiParams, 'stationOrbitSpeed', 0, 2).name('Station Speed');
+        gui.add(guiParams, 'lightsOn').name('Spaceship Lights').onChange((value) => {
+            frontLight1.intensity = value ? 50 : 0;
+            frontLight2.intensity = value ? 50 : 0;
+        });
+    }
+
+    function loader() {
+        let OBJFile = 'assets/models/starship.obj';
+        let MTLFile = 'assets/models/starship.mtl';
+
+        new MTLLoader()
+            .load(MTLFile, function (materials) {
+                materials.preload();
+                new OBJLoader()
+                    .setMaterials(materials)
+                    .load(OBJFile, function (object) {
+                        spaceshipMesh = object;
+                        console.log(object);
+
+                        object.traverse(function (child) {
+                            if (child instanceof THREE.Mesh) {
+                                //child.rotation.z = -0.2;
+                                //child.position.x = 10;
+                                //child.scale.set(5, 5, 5);
+
+                            }
+                        }
+                        );
+
+                        //earthTexture = textureLoader.load('assets/textures/texture_earth.jpg')
+                        //saturnTexture = textureLoader.load('assets/textures/texture_saturn.jpg')
+                        //let ringSaturnTexture = textureLoader.load('assets/textures/texture_saturnring.jpg')
+
+
+                        init();
+                        spaceshipGroup = new THREE.Group();
+                        spaceshipGroup.position.x = 10;
+                        spaceshipGroup.add( spaceshipMesh );
+                        scene.add( spaceshipGroup );
+                        let axesHelperSpaceship = new THREE.AxesHelper(5);
+                        spaceshipGroup.add( axesHelperSpaceship );
+                        frontLight1 = new THREE.SpotLight( 0xffffff, 50, 10, Math.PI / 8, 0.5 );
+                        frontLight1.position.set( 0.5, 0, 2.5 );
+                        frontLight2 = new THREE.SpotLight( 0xffffff, 50, 10, Math.PI / 8, 0.5 );
+                        frontLight2.position.set( -0.5, 0, 2.5 );
+                        spaceshipGroup.add( frontLight1 );
+                        spaceshipGroup.add( frontLight2 );
+                        //helperFrontlight1 = new THREE.SpotLightHelper( frontLight1 );
+                        //spaceshipGroup.add( helperFrontlight1 );
+
+                        spaceshipMesh.traverse(function(child) {
+                            if (child instanceof THREE.Mesh) {
+                                child.castShadow = true;
+                                child.receiveShadow = true;
+                            }
+                        });
+
+                        animate();
+                    });
+            });
+    }
+
+    function init() {
+        // Böngésző ablakméret lekérése és méretarány számítása
+        HEIGHT = window.innerHeight;
+        WIDTH = window.innerWidth;
+        aspectRatio = WIDTH / HEIGHT;
+
+        // Renderer létrehozása és DOM-hoz adása
+        renderer = new THREE.WebGLRenderer( { antialias: true } );
+        renderer.setSize( WIDTH, HEIGHT );
+        renderer.setClearColor( 0x000000 );
+        document.body.appendChild( renderer.domElement );
+
+        //renderer.setClearColor( 0x808080 );
+
+        // Színtér létrehozása
+        scene = new THREE.Scene();
+        // scene.fog = new THREE.Fog( 0xffffff );
+        //scene.fog = new THREE.FogExp2( 0x808080 , 0.02);
+
+        // Kamera létrehozása és vetítési paramétereinek beállítása
+        camera = new THREE.PerspectiveCamera( 75, aspectRatio, 0.1, 1000 );
+        camera.position.set( 0, 10, 20 );
+        camera.lookAt( scene.position.x, scene.position.y, scene.position.z );
+
+        // Objektumok létrehozása
+        let axesHelper = new THREE.AxesHelper(5);
+        scene.add(axesHelper);
+
+        let solarSystemGroup = new THREE.Group();
+        scene.add(solarSystemGroup);
+        let sunGeo = new THREE.SphereGeometry(3, 32, 16);
+        let textureLoader = new THREE.TextureLoader();
+        textureLoader.load(
+            'assets/textures/sunmap.jpg',
+            function(texture) {
+                // Texture loaded - apply to sun
+                sunMat = new THREE.MeshPhongMaterial({
+                    map: texture,
+                    side: THREE.DoubleSide
+                });
+                sunMesh.material = sunMat;
+            },
+            undefined,
+            function(error) {
+                console.error('Texture failed to load:', error);
+            }
+        );
+        //sunMat = new THREE.MeshPhongMaterial({ color: 0xffff00, side: THREE.DoubleSide });
+        let sunMesh = new THREE.Mesh(sunGeo, sunMat);
+        solarSystemGroup.add(sunMesh);
+
+        let earthOrbitGeo = new THREE.RingGeometry( earthOrbitRadius - 0.1, earthOrbitRadius, 64 );
+        let earthOrbitMat = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let earthOrbitMesh = new THREE.Mesh( earthOrbitGeo, earthOrbitMat );
+        earthOrbitMesh.rotation.x = - Math.PI / 2;
+        earthOrbitMesh.position.z = earthOrbitFocalDistance;
+        earthOrbitMesh.scale.x = earthOrbitRatio;
+        solarSystemGroup.add( earthOrbitMesh );
+
+        let earthGeo = new THREE.SphereGeometry( 0.5, 10 );
+        textureLoader.load(
+            'assets/textures/tc-earth_daymap.jpg',
+            function(texture) {
+                // Texture loaded - apply to sun
+                earthMat = new THREE.MeshPhongMaterial({
+                    map: texture,
+                    side: THREE.DoubleSide
+                });
+                earthMesh.material = earthMat;
+            },
+            undefined,
+            function(error) {
+                console.error('Texture failed to load:', error);
+            }
+        );
+                //let earthMat = new THREE.MeshPhongMaterial( { color: 0x0000ff, side: THREE.DoubleSide } );
+        earthMesh = new THREE.Mesh( earthGeo, earthMat );
+        earthMesh.position.x = earthOrbitRadius * earthOrbitRatio;
+        earthMesh.position.z = earthOrbitRadius + earthOrbitFocalDistance;
+        solarSystemGroup.add( earthMesh );
+
+        let earthAxisHelper = new THREE.AxesHelper( 2 );
+        earthMesh.add( earthAxisHelper );
+
+        let saturnOrbitGeo = new THREE.RingGeometry( saturnOrbitRadius - 0.1, saturnOrbitRadius)
+        let saturnOrbitMat = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let saturnOrbitMesh = new THREE.Mesh( saturnOrbitGeo, saturnOrbitMat );
+        saturnOrbitMesh.rotation.x = - Math.PI / 2;
+        saturnOrbitMesh.position.z = saturnOrbitFocalDistance;
+        saturnOrbitMesh.scale.x = saturnOrbitRatio;
+        solarSystemGroup.add( saturnOrbitMesh );
+
+        let saturnGeo = new THREE.SphereGeometry( 1, 10 );
+        let saturnMat = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        saturnMesh = new THREE.Mesh( saturnGeo, saturnMat );
+        saturnMesh.position.x = saturnOrbitRadius * saturnOrbitRatio;
+        saturnMesh.position.z = saturnOrbitRadius + saturnOrbitFocalDistance;
+        solarSystemGroup.add( saturnMesh );
+
+        let saturnRingGeo = new THREE.RingGeometry( 1.5, 2.5 );
+        let saturnRingMat = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let saturnRingMesh = new THREE.Mesh( saturnRingGeo, saturnRingMat );
+        saturnRingMesh.rotation.x = - Math.PI / 4;
+        saturnMesh.add( saturnRingMesh );
+
+        spaceStationGroup = new THREE.Group();
+
+        let cabinGeo1 = new THREE.CapsuleGeometry( 0.3, 0.3 );
+        let cabinMat1 = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let cabinMesh1 = new THREE.Mesh( cabinGeo1, cabinMat1 );
+        cabinMesh1.position.x = 0;
+        spaceStationGroup.add( cabinMesh1 );
+
+        let cabinGeo2 = new THREE.CapsuleGeometry( 0.3, 0.3 );
+        let cabinMat2 = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let cabinMesh2 = new THREE.Mesh( cabinGeo2, cabinMat2 );
+        cabinMesh2.position.x = -1;
+        spaceStationGroup.add( cabinMesh2 );
+
+        let cabinGeo3 = new THREE.CapsuleGeometry( 0.3, 0.3 );
+        let cabinMat3 = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let cabinMesh3 = new THREE.Mesh( cabinGeo3, cabinMat3 );
+        cabinMesh3.position.x = -1;
+        cabinMesh3.position.z = -1;
+        spaceStationGroup.add( cabinMesh3 );
+
+        let passageGeo1 = new THREE.BoxGeometry( 0.5, 0.1 , 0.1);
+        let passageMat1 = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let passageMesh1 = new THREE.Mesh(passageGeo1, passageMat1);
+        passageMesh1.position.x = -0.5;
+        spaceStationGroup.add( passageMesh1 );
+
+        let passageGeo2 = new THREE.BoxGeometry( 0.1, 0.1 , 0.5);
+        let passageMat2 = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let passageMesh2 = new THREE.Mesh(passageGeo2, passageMat2);
+        passageMesh2.position.x = -1;
+        passageMesh2.position.z = -0.5;
+        spaceStationGroup.add( passageMesh2 );
+
+        let gateGeo = new THREE.ConeGeometry( 0.1, 0.3 , 32, 1, true);
+        let gateMat = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let gateMesh = new THREE.Mesh( gateGeo, gateMat );
+        gateMesh.position.x = - 0.7;
+        gateMesh.position.z = - 1;
+        gateMesh.rotation.z = Math.PI / 2;
+        spaceStationGroup.add( gateMesh );
+
+        let points = [];
+        for ( let i = 0; i < 10; i ++ ) {
+            points.push( new THREE.Vector2( Math.sin( i * 0.3 ) * 10 + 5, ( i - 5 ) * 2 ) );
+        }
+        let radioGeo = new THREE.LatheGeometry( points );
+        let radioMat = new THREE.MeshBasicMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let radioMesh = new THREE.Mesh( radioGeo, radioMat );
+        radioMesh.position.x = -1.4;
+        radioMesh.rotation.x = Math.PI / 2;
+        radioMesh.rotation.z = Math.PI / 2;
+        radioMesh.scale.set( 0.01, 0.01, 0.01);
+        spaceStationGroup.add( radioMesh );
+
+        let stationOrbitGeo = new THREE.RingGeometry( stationOrbitRadius - 0.1, stationOrbitRadius)
+        let stationOrbitMat = new THREE.MeshPhongMaterial( { color: 0xffffff, side: THREE.DoubleSide } );
+        let stationOrbitMesh = new THREE.Mesh( stationOrbitGeo, stationOrbitMat );
+        stationOrbitMesh.rotation.x = - Math.PI / 2;
+        stationOrbitMesh.position.z = stationOrbitFocalDistance;
+        stationOrbitMesh.scale.x = stationOrbitRatio;
+        earthMesh.add( stationOrbitMesh );
+
+        earthMesh.add( spaceStationGroup);
+
+
+
+
+
+
+
+
+
+
+        // Fényforrás
+        ambienLight = new THREE.AmbientLight( 0xffffff, 1 );
+        scene.add( ambienLight );
+
+        pointLight = new THREE.PointLight( 0xffffff, 200, 200 );
+        pointLight.position.set( 0, 0, 0 );
+        solarSystemGroup.add( pointLight );
+
+        let stationLight = new THREE.SpotLight( 0xffffff, 100, 50, Math.PI / 4, 0.5 );
+        stationLight.position.set( 0, 0, 0 );
+        stationLight.target = earthMesh;
+        spaceStationGroup.add( stationLight );
+
+        stationLightHelper = new THREE.SpotLightHelper( stationLight );
+        scene.add( stationLightHelper );
+
+        // Shadows
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        pointLight.castShadow = true;
+        pointLight.shadow.mapSize.width = 2048;
+        pointLight.shadow.mapSize.height = 2048;
+        pointLight.shadow.camera.near = 0.5;
+        pointLight.shadow.camera.far = 500;
+
+        stationLight.castShadow = true;
+        stationLight.shadow.mapSize.width = 1024;
+        stationLight.shadow.mapSize.height = 1024;
+
+        sunMesh.castShadow = true;
+        sunMesh.receiveShadow = true;
+
+        earthMesh.castShadow = true;
+        earthMesh.receiveShadow = true;
+
+        saturnMesh.castSadow = true;
+        saturnMesh.receiveShadow = true;
+
+        saturnRingMesh.castShadow = true;
+        saturnRingMesh.receiveShadow = true;
+
+        spaceStationGroup.traverse(function(child) {
+            if (child instanceof THREE.Mesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
+
+
+
+        // Az ablak későbbi átméretezése esetén visszahívható függvény megadása
+        window.addEventListener( 'resize', handleWindowResize, false );
+        window.addEventListener( 'keydown', handleKeyDown );
+
+        // Kamera vezérlés
+        controls = new TrackballControls( camera, renderer.domElement );
+        controls.rotateSpeed = 5.0;
+        controls.panSpeed = 1.0;
+
+        addControlGui();
+
+    }
+
+    function handleWindowResize() {
+        // Az ablak átméretezése esetén a kamera vetítési paraméterek újraszámolása
+        HEIGHT = window.innerHeight;
+        WIDTH = window.innerWidth;
+        console.log( 'WIDTH=' + WIDTH + '; HEIGHT=' + HEIGHT );
+        renderer.setSize( WIDTH, HEIGHT );
+        aspectRatio = WIDTH / HEIGHT;
+        camera.aspect = aspectRatio;
+        camera.updateProjectionMatrix();
+
+        render();
+    }
+
+    function handleKeyDown( event ) {
+        console.log( 'keydown: ' + event.keyCode );
+        if ( event.keyCode === 68 ) {
+            spaceshipGroup.rotation.y -= 0.05;
+        } else if (event.keyCode === 65 ) {
+            spaceshipGroup.rotation.y += 0.05;
+        } else if (event.keyCode === 83 ) {
+            move = 0;
+        } else if (event.keyCode === 87 ) {
+            move = 1;
+        } else if (event.keyCode === 76 ) {
+            if (frontLight1.intensity > 0) {
+                frontLight1.intensity = 0;
+                console.log(frontLight1.intensity);
+            } else {
+                frontLight1.intensity = 10;
+            }
+            if (frontLight2.intensity > 0) {
+                frontLight2.intensity = 0;
+                console.log(frontLight2.intensity);
+            } else if (frontLight2.intensity === 0) {
+                frontLight2.intensity = 50;
+                console.log( frontLight2.intensity );
+            }
+        } else if (event.keyCode === 73) {
+            let caption = document.getElementById('caption');
+            let controls = document.getElementById('controls');
+            let guiElement = document.querySelector('.lil-gui');
+
+            if (caption.style.display === 'none') {
+                caption.style.display = 'block';
+                controls.style.display = 'block';
+                guiElement.style.display = 'block';
+            } else {
+                caption.style.display = 'none';
+                controls.style.display = 'none';
+                guiElement.style.display = 'none';
+            }
+        } else if (event.keyCode === 78) {
+            if (ambienLight.intensity > 0) {
+                ambienLight.intensity = 0;
+                pointLight.intensity = 50;
+                console.log('Ambient light OFF');
+            } else {
+                ambienLight.intensity = 1;
+                pointLight.intensity = 200;
+                console.log('Ambient light ON');
+            }
+        }
+
+    }
+
+    function animate() {
+        // Újabb képkocka rajzolásának kérése.
+        // Maximálisan 60 FPS-t biztosít a rendszer.
+        requestAnimationFrame( animate );
+        // Kameramozgás vezérlése
+        controls.update();
+
+        let x = Math.sin(spaceshipGroup.rotation.y);
+        let z = Math.cos(spaceshipGroup.rotation.y);
+
+        if (move) {
+            spaceshipGroup.position.x += 0.02 * x;
+            spaceshipGroup.position.z += 0.02 * z;
+        }
+        // Animációk
+
+        // Bolygó mozgása
+        earthOrbitAngle -= guiParams.earthOrbitSpeed;
+        let earthRadians = earthOrbitAngle * Math.PI / 180;
+        earthMesh.position.x = Math.cos( earthRadians ) * earthOrbitRadius * earthOrbitRatio;
+        earthMesh.position.z = Math.sin( earthRadians ) * earthOrbitRadius + earthOrbitFocalDistance;
+
+        saturnOrbitAngle -= guiParams.saturnOrbitSpeed;
+        let saturnRadians = saturnOrbitAngle * Math.PI / 180;
+        saturnMesh.position.x = Math.cos( saturnRadians ) * saturnOrbitRadius * saturnOrbitRatio;
+        saturnMesh.position.z = Math.sin( saturnRadians ) * saturnOrbitRadius + saturnOrbitFocalDistance;
+
+        stationOrbitAngle -= guiParams.stationOrbitSpeed;
+        let stationRadians = stationOrbitAngle * Math.PI / 180;
+        spaceStationGroup.position.x = Math.cos( stationRadians ) * stationOrbitRadius * stationOrbitRatio;
+        spaceStationGroup.position.z = Math.sin( stationRadians ) * stationOrbitRadius + stationOrbitFocalDistance;
+
+        //helperFrontlight1.update();
+        stationLightHelper.update();
+
+        // Új képkocka rajzolása
+        render();
+    }
+
+    function render() {
+        // 3D -> 2D vetített kép kiszámítása.
+        // scene 3D színtér képe a camera kamera szemszögéből.
+        renderer.render( scene, camera );
+    }
+
+</script>
+</body>
+</html>
